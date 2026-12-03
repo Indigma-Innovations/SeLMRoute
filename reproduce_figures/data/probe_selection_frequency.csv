@@ -1,0 +1,17 @@
+probe,selection_frequency,n_outer_folds
+social_affective,1.0,5
+constraint_density,1.0,5
+current_information,1.0,5
+code_reasoning,1.0,5
+answer_openness,1.0,5
+factual_recall,0.8,5
+exactness,0.8,5
+decomposition_need,0.8,5
+math_reasoning,0.8,5
+tool_interaction,0.8,5
+domain_specialization,0.8,5
+external_knowledge,0.6,5
+formal_logic,0.6,5
+reasoning_depth,0.4,5
+context_integration,0.4,5
+ambiguity,0.2,5

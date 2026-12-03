@@ -1,0 +1,6 @@
+learner,AvgAcc_mean,AvgAcc_std
+CatBoost,72.07806425403759,0.44855302731045127
+Random Forest,71.15,0.46
+MLP,70.92,1.64
+Ridge,70.15,0.57
+OLS,70.04,0.54
