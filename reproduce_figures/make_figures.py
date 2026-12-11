@@ -19,76 +19,111 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import to_rgb
 from matplotlib.lines import Line2D
-from matplotlib.patches import FancyArrowPatch, Rectangle
-from matplotlib.ticker import MaxNLocator, MultipleLocator
+from matplotlib.patches import FancyArrowPatch, Patch, Rectangle
+from matplotlib.ticker import MultipleLocator
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 SINGLE = 90 / 25.4
 DOUBLE = 190 / 25.4
 
-plt.style.use([
-    "seaborn-v0_8-whitegrid",
-    "seaborn-v0_8-deep",
-    "seaborn-v0_8-paper",
-])
-
-# Keep the Seaborn look and adjust only for final publication size and export.
+plt.style.use("petroff10")
+PAL = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 plt.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Liberation Sans"],
+    "mathtext.fontset": "stixsans",
     "font.size": 8,
     "axes.labelsize": 8,
     "xtick.labelsize": 7,
     "ytick.labelsize": 7,
-    "legend.fontsize": 7,
+    "legend.fontsize": 6.5,
+    "axes.linewidth": 0.7,
+    "axes.edgecolor": "0.2",
+    "axes.grid": True,
+    "grid.color": "0.88",
+    "grid.linewidth": 0.5,
+    "axes.axisbelow": True,
+    "xtick.major.width": 0.7,
+    "ytick.major.width": 0.7,
+    "legend.frameon": True,
+    "legend.framealpha": 0.95,
+    "legend.edgecolor": "0.75",
+    "legend.fancybox": False,
+    "legend.borderpad": 0.4,
+    "legend.handlelength": 1.6,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
     "savefig.dpi": 600,
 })
 
-# Seaborn's deep palette has six colours in the bundled Matplotlib style.
-# Use colour for series.
-PAL = plt.rcParams["axes.prop_cycle"].by_key()["color"]
-BLUE = PAL[0]
-
 PROBE_LABEL = {
-    "math_reasoning": "Math reasoning",
-    "code_reasoning": "Code reasoning",
-    "formal_logic": "Formal logic",
-    "factual_recall": "Factual recall",
-    "social_affective": "Social-affective",
-    "tool_interaction": "Tool interaction",
-    "external_knowledge": "External knowledge",
-    "current_information": "Current information",
-    "domain_specialization": "Domain specialization",
-    "reasoning_depth": "Reasoning depth",
-    "constraint_density": "Constraint density",
-    "context_integration": "Context integration",
-    "decomposition_need": "Decomposition need",
-    "ambiguity": "Ambiguity",
-    "exactness": "Exactness",
-    "answer_openness": "Answer openness",
+    "math_reasoning": "Math reasoning", "code_reasoning": "Code reasoning", "formal_logic": "Formal logic",
+    "factual_recall": "Factual recall", "social_affective": "Social-affective",
+    "tool_interaction": "Tool interaction", "external_knowledge": "External knowledge",
+    "current_information": "Current information", "domain_specialization": "Domain specialization",
+    "reasoning_depth": "Reasoning depth", "constraint_density": "Constraint density",
+    "context_integration": "Context integration", "decomposition_need": "Decomposition need",
+    "ambiguity": "Ambiguity", "exactness": "Exactness", "answer_openness": "Answer openness",
 }
-NOUL_PROBES = {
-    "math_reasoning", "code_reasoning", "formal_logic", "factual_recall",
-    "social_affective", "tool_interaction", "external_knowledge",
-    "current_information",
-}
+NOUL_PROBES = {"math_reasoning", "code_reasoning", "formal_logic", "factual_recall", "social_affective",
+               "tool_interaction", "external_knowledge", "current_information"}
+
+
+def _tint(color, amount):
+    """Mix a colour with white (amount = share of white)."""
+    r, g, b = to_rgb(color)
+    return (r + (1 - r) * amount, g + (1 - g) * amount, b + (1 - b) * amount)
 
 
 def _axes(height):
     return plt.subplots(figsize=(SINGLE, height), layout="constrained")
 
 
-def _category_axis(ax, labels):
+def _category_axis(ax, labels, legend_rows=0.0):
+    """Categorical y axis (first label on top); legend_rows adds empty space below for the legend."""
     ax.set_yticks(range(len(labels)), labels=labels)
-    ax.set_ylim(len(labels) - 0.5, -0.5)
+    ax.set_ylim(len(labels) - 0.5 + legend_rows, -0.5)
     ax.yaxis.grid(False)
+    ax.tick_params(axis="y", length=0)
 
 
-def _legend_above(ax, **kwargs):
-    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.01),
-              borderaxespad=0, frameon=False, **kwargs)
+def _legend(ax, handles, loc, **kwargs):
+    ax.legend(handles=handles, loc=loc, **kwargs)
+
+
+def _hboxes(ax, samples, styles, means=None):
+    """Horizontal box plots (one per row) with the individual runs and the mean overlaid.
+
+    samples: list of 1-D arrays; styles: list of (colour, hatch); means: optional list of means.
+    """
+    bp = ax.boxplot(samples, positions=np.arange(len(samples)), orientation="horizontal", widths=0.55, whis=(0, 100),
+                    patch_artist=True, showfliers=False, medianprops={"color": "0.1", "linewidth": 1.2},
+                    whiskerprops={"color": "0.3", "linewidth": 0.8}, capprops={"color": "0.3", "linewidth": 0.8},
+                    boxprops={"linewidth": 0.8})
+    for box, (color, hatch) in zip(bp["boxes"], styles, strict=True):
+        box.set_facecolor(_tint(color, 0.35))
+        box.set_edgecolor(color)
+        box.set_hatch(hatch)
+    for i, vals in enumerate(samples):
+        vals = np.asarray(vals, float)
+        offs = np.linspace(-0.16, 0.16, len(vals)) if len(vals) > 1 else np.zeros(1)
+        ax.scatter(vals, i + offs, s=10, facecolor="white", edgecolor="0.15", linewidth=0.6, zorder=4)
+        if means is not None:
+            ax.scatter(means[i], i, marker="D", s=16, facecolor="0.1", edgecolor="white", linewidth=0.5, zorder=5)
+
+
+def _box_handle(color, hatch, label):
+    return Patch(facecolor=_tint(color, 0.35), edgecolor=color, hatch=hatch, linewidth=0.8, label=label)
+
+
+RUN_HANDLE = Line2D([], [], marker="o", ls="none", markerfacecolor="white", markeredgecolor="0.15",
+                    markersize=3.5, label="Individual run")
+MEAN_HANDLE = Line2D([], [], marker="D", ls="none", markerfacecolor="0.1", markeredgecolor="white",
+                     markersize=4, label="Mean")
+MEDIAN_HANDLE = Line2D([], [], color="0.1", linewidth=1.2, label="Median")
 
 
 def _display(fig):
@@ -122,29 +157,21 @@ def _save(fig, name, out, formats, dpi, show):
     return paths
 
 
-# Figure 1
 def _box(ax, x, y, w, h, title, symbol, body):
-    ax.add_patch(Rectangle((x, y), w, h, facecolor="white",
-                           edgecolor="0.25", linewidth=0.8))
-    ax.text(x + w / 2, y + h - 0.045, title, ha="center", va="top",
-            fontsize=8, fontweight="bold")
-    ax.text(x + w / 2, y + h - 0.16, symbol, ha="center", va="top",
-            fontsize=8)
-    ax.text(x + w / 2, y + h - 0.30, body, ha="center", va="top",
-            fontsize=7, linespacing=1.3)
+    ax.add_patch(Rectangle((x, y), w, h, facecolor="white", edgecolor="0.25", linewidth=0.8))
+    ax.text(x + w / 2, y + h - 0.045, title, ha="center", va="top", fontsize=8, fontweight="bold")
+    ax.text(x + w / 2, y + h - 0.16, symbol, ha="center", va="top", fontsize=8)
+    ax.text(x + w / 2, y + h - 0.30, body, ha="center", va="top", fontsize=7, linespacing=1.3)
 
 
 def _arrow(ax, x0, x1, y):
-    ax.add_patch(FancyArrowPatch((x0, y), (x1, y), arrowstyle="-|>",
-                                 mutation_scale=8, linewidth=0.8,
+    ax.add_patch(FancyArrowPatch((x0, y), (x1, y), arrowstyle="-|>", mutation_scale=8, linewidth=0.8,
                                  color="0.25", shrinkA=0, shrinkB=0))
 
 
 def _brace(ax, x0, x1, y, text):
-    ax.plot([x0, x0, x1, x1], [y + 0.025, y, y, y + 0.025],
-            color="0.35", linewidth=0.7)
-    ax.text((x0 + x1) / 2, y - 0.035, text, ha="center", va="top",
-            fontsize=7)
+    ax.plot([x0, x0, x1, x1], [y + 0.025, y, y, y + 0.025], color="0.35", linewidth=0.7)
+    ax.text((x0 + x1) / 2, y - 0.035, text, ha="center", va="top", fontsize=7)
 
 
 def fig01_architecture(out, formats, dpi, show):
@@ -196,141 +223,193 @@ def fig01_architecture(out, formats, dpi, show):
 def fig02_entropy_stratified(out, formats, dpi, show):
     """Paired OOF difference ProbabilityMass - HardOneHot by entropy quintile (95% CI)."""
     t = pd.read_csv(DATA / "entropy_stratified.csv").sort_values("entropy_bin")
-    fig, ax = _axes(2.5)
     x = t.entropy_bin.to_numpy()
     y = t.diff_pp.to_numpy()
-    lo = t.ci_low_pp.to_numpy()
-    hi = t.ci_high_pp.to_numpy()
-    err = np.vstack([y - lo, hi - y])
+    lo, hi = t.ci_low_pp.to_numpy(), t.ci_high_pp.to_numpy()
     sig = (lo > 0) | (hi < 0)
-
-    ax.axhline(0, color="0.45", linestyle="--", linewidth=0.8)
-    ax.errorbar(x, y, yerr=err, fmt="none", color=BLUE, capsize=2, capthick=0.8, linewidth=1)
-    ax.scatter(x[sig], y[sig], color=BLUE, s=22, zorder=3,
-               label="95% CI excludes 0")
-    ax.scatter(x[~sig], y[~sig], facecolors="white", edgecolors=BLUE,
-               s=22, linewidths=1, zorder=3, label="95% CI includes 0")
-    if {"entropy_min", "entropy_max"}.issubset(t.columns):
-        labels = [f"Q{int(b)}\n{a:.2f}-{z:.2f}" for b, a, z in
-                  zip(x, t.entropy_min, t.entropy_max, strict=True)]
-    else:
-        labels = [f"Q{int(b)}" for b in x]
-    ax.set_xticks(x, labels=labels)
+    c = PAL[0]
+    fig, ax = _axes(2.45)
+    ax.axhline(0, color="0.35", linestyle="--", linewidth=0.8, zorder=1)
+    ax.errorbar(x, y, yerr=np.vstack([y - lo, hi - y]), fmt="none", ecolor=c, elinewidth=1.0, capsize=2.5,
+                capthick=0.8, zorder=2)
+    ax.scatter(x[sig], y[sig], marker="o", s=26, color=c, edgecolor="0.1", linewidth=0.5, zorder=3)
+    ax.scatter(x[~sig], y[~sig], marker="o", s=26, facecolor="white", edgecolor=c, linewidth=1.0, zorder=3)
+    ax.set_xticks(x, labels=[f"Q{int(b)}\n{a:.2f}-{z:.2f}" for b, a, z in
+                             zip(x, t.entropy_min, t.entropy_max, strict=True)])
     ax.set_xlim(x.min() - 0.5, x.max() + 0.5)
-    ax.set_xlabel("Semantic entropy quintile")
-    ax.set_ylabel("Accuracy difference (pp)")
+    ax.set_ylim(min(-1.0, lo.min() - 0.3), hi.max() + 1.6)
     ax.xaxis.grid(False)
     ax.yaxis.set_major_locator(MultipleLocator(1))
-    _legend_above(ax)
+    ax.set_xlabel("Quintile of mean semantic entropy (range of entropy values)")
+    ax.set_ylabel("Accuracy difference, ProbabilityMass\nminus HardOneHot (pp)")
+    handles = [Line2D([], [], marker="o", ls="none", color=c, markeredgecolor="0.1", markersize=5,
+                      label="Difference, 95% CI excludes 0"),
+               Line2D([], [], marker="o", ls="none", markerfacecolor="white", markeredgecolor=c, markersize=5,
+                      label="Difference, 95% CI includes 0"),
+               Line2D([], [], color=c, linewidth=1.0, label="95% bootstrap CI"),
+               Line2D([], [], color="0.35", linestyle="--", linewidth=0.8, label="No difference")]
+    _legend(ax, handles, "upper left")
     return _save(fig, "f02_entropy_stratified_onecol", out, formats, dpi, show)
 
 
 def fig03_representation_ablation(out, formats, dpi, show):
-    """Representation ablation: individual splits and mean ± SD."""
-    names = {"probability_mass": "ProbabilityMass (40)",
-             "primary": "Primary (16, soft)", "full": "Full (88)",
+    """Representation ablation: distribution over the five grouped 70/30 splits."""
+    names = {"probability_mass": "ProbabilityMass (40)", "primary": "Primary (16)", "full": "Full (88)",
              "hard": "Hard (16)", "hard_onehot": "HardOneHot (40)"}
+    soft = {"probability_mass", "primary", "full"}
     d = pd.read_csv(DATA / "representation_ablation_seeds.csv")
-    g = (d.groupby("representation").AvgAcc.agg(["mean", "std"])
-         .loc[list(names)].sort_values("mean", ascending=False))
-    fig, ax = _axes(2.25)
-    for i, rep in enumerate(g.index):
-        pts = d.loc[d.representation == rep, "AvgAcc"].to_numpy()
-        offsets = np.linspace(-0.15, 0.15, len(pts)) if len(pts) > 1 else [0]
-        ax.scatter(pts, i + np.asarray(offsets), s=12, facecolors="white",
-                   edgecolors=BLUE, linewidths=0.8, zorder=2)
-        ax.errorbar(g.loc[rep, "mean"], i, xerr=g.loc[rep, "std"],
-                    fmt="s", color=BLUE, markersize=4, capsize=2, capthick=0.8,
-                    linewidth=1, zorder=3)
-    _category_axis(ax, [names[k] for k in g.index])
-    ax.set_xlabel("AvgAcc (%)")
-    ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
-    handles = [Line2D([], [], marker="o", linestyle="none", markerfacecolor="white",
-                      markeredgecolor=BLUE, markeredgewidth=0.8, markersize=4, label="Individual split"),
-               Line2D([], [], marker="s", color=BLUE, markersize=4, label="Mean ± SD")]
-    _legend_above(ax, handles=handles, ncol=2)
+    order = d.groupby("representation").AvgAcc.mean().loc[list(names)].sort_values(ascending=False).index
+    samples = [d.loc[d.representation == k, "AvgAcc"].to_numpy() for k in order]
+    styles = [(PAL[0], "") if k in soft else (PAL[1], "////") for k in order]
+    fig, ax = _axes(3.0)
+    _hboxes(ax, samples, styles, means=[s.mean() for s in samples])
+    _category_axis(ax, [names[k] for k in order], legend_rows=2.3)
+    lo = min(s.min() for s in samples)
+    hi = max(s.max() for s in samples)
+    ax.set_xlim(lo - 0.25, hi + 0.25)
+    ax.xaxis.set_major_locator(MultipleLocator(0.5))
+    ax.set_xlabel("AvgAcc over five grouped 70/30 splits (%)")
+    handles = [_box_handle(PAL[0], "", "Graded (probabilistic) state"),
+               _box_handle(PAL[1], "////", "Hard (discrete) state"),
+               MEDIAN_HANDLE, MEAN_HANDLE, RUN_HANDLE]
+    _legend(ax, handles, "lower center", ncol=2, columnspacing=1.0)
     return _save(fig, "f03_ablation_onecol", out, formats, dpi, show)
 
 
 def fig04_learner_ablation(out, formats, dpi, show):
-    """Performance-learner ablation with ProbabilityMass fixed (mean ± SD)."""
-    t = (pd.read_csv(DATA / "learner_ablation.csv")
-         .sort_values("AvgAcc_mean", ascending=False).reset_index(drop=True))
-    fig, ax = _axes(2.0)
-    ax.errorbar(t.AvgAcc_mean, np.arange(len(t)), xerr=t.AvgAcc_std,
-                fmt="o", color=BLUE, markersize=4, capsize=2, capthick=0.8, linewidth=1)
-    _category_axis(ax, t.learner.tolist())
-    ax.set_xlabel("AvgAcc (%)")
-    ax.xaxis.set_major_locator(MultipleLocator(0.5))
+    """Performance-learner ablation with ProbabilityMass fixed: distribution over the five splits."""
+    groups = {"CatBoost": ("Gradient boosting", PAL[0], ""), "Random Forest": ("Tree ensemble", PAL[4], "...."),
+              "MLP": ("Neural network", PAL[2], "xxxx"), "Ridge": ("Linear model", PAL[1], "////"),
+              "OLS": ("Linear model", PAL[1], "////")}
+    d = pd.read_csv(DATA / "learner_ablation_splits.csv")
+    order = d.groupby("learner").AvgAcc.mean().loc[list(groups)].sort_values(ascending=False).index
+    samples = [d.loc[d.learner == k, "AvgAcc"].to_numpy() for k in order]
+    styles = [groups[k][1:] for k in order]
+    fig, ax = _axes(3.1)
+    _hboxes(ax, samples, styles, means=[s.mean() for s in samples])
+    _category_axis(ax, list(order), legend_rows=2.8)
+    lo = min(s.min() for s in samples)
+    hi = max(s.max() for s in samples)
+    ax.set_xlim(lo - 0.3, hi + 0.3)
+    ax.xaxis.set_major_locator(MultipleLocator(1))
+    ax.set_xlabel("AvgAcc over five grouped 70/30 splits (%)")
+    seen, handles = set(), []
+    for k in groups:
+        label, color, hatch = groups[k]
+        if label not in seen:
+            seen.add(label)
+            handles.append(_box_handle(color, hatch, label))
+    handles += [MEDIAN_HANDLE, MEAN_HANDLE, RUN_HANDLE]
+    _legend(ax, handles, "lower center", ncol=2, columnspacing=1.0)
     return _save(fig, "f04_router_ablation_onecol", out, formats, dpi, show)
 
 
 def fig05_decision_models(out, formats, dpi, show):
-    """Grouped five-fold OOF AvgAcc of decision models and baselines."""
-    t = (pd.read_csv(DATA / "decision_models_oof.csv")
-         .sort_values("AvgAcc", ascending=False).reset_index(drop=True))
-    fig, ax = _axes(max(2.25, 0.28 * len(t) + 0.55))
-    for i, row in t.iterrows():
-        is_baseline = row.system == "Best single"
-        ax.scatter(row.AvgAcc, i, color="0.45" if is_baseline else BLUE,
-                   marker="s" if is_baseline else "o", s=23, zorder=3)
-        ax.annotate(f"{row.AvgAcc:.2f}", (row.AvgAcc, i), xytext=(5, 0),
-                    textcoords="offset points", va="center", fontsize=7)
-    _category_axis(ax, t.system.tolist())
-    span = max(t.AvgAcc.max() - t.AvgAcc.min(), 0.5)
-    ax.set_xlim(t.AvgAcc.min() - 0.10 * span, t.AvgAcc.max() + 0.30 * span)
-    ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
-    ax.set_xlabel("OOF AvgAcc (%)")
+    """Decision models: distribution of AvgAcc over the five OOF folds, with the pooled OOF value."""
+    kinds = {
+        "SeLMRoute, prob. mass": (PAL[0], ""),
+        "SeLMRoute, hard": (PAL[1], "////"),
+        "Direct routing": (PAL[2], "xxxx"),
+        "Best fixed candidate": (PAL[8], "...."),
+    }
+    kind_of = {"JEV + SeLMRoute": "SeLMRoute, prob. mass", "Eos-0.8B + SeLMRoute": "SeLMRoute, prob. mass",
+               "Laya + SeLMRoute": "SeLMRoute, prob. mass", "Julia-1 + SeLMRoute": "SeLMRoute, prob. mass",
+               "JEV Hard semantics": "SeLMRoute, hard", "JEV-Direct": "Direct routing",
+               "Best single": "Best fixed candidate"}
+    label_of = {"JEV + SeLMRoute": "JEV", "Eos-0.8B + SeLMRoute": "Eos-0.8B", "Laya + SeLMRoute": "Laya",
+                "Julia-1 + SeLMRoute": "Julia-1", "JEV Hard semantics": "JEV, hard", "JEV-Direct": "JEV-Direct",
+                "Best single": "Best single (Qwen3-8B)"}
+    folds = pd.read_csv(DATA / "decision_models_folds.csv")
+    pooled = pd.read_csv(DATA / "decision_models_oof.csv").set_index("system").AvgAcc
+    order = [s for s in pooled.sort_values(ascending=False).index if s in set(folds.system)]
+    samples = [folds.loc[folds.system == s, "AvgAcc"].to_numpy() for s in order]
+    styles = [kinds[kind_of[s]] for s in order]
+    fig, ax = _axes(3.6)
+    _hboxes(ax, samples, styles, means=None)
+    ax.scatter([pooled[s] for s in order], range(len(order)), marker="D", s=18, facecolor="0.1",
+               edgecolor="white", linewidth=0.5, zorder=5)
+    if "Best single" not in order:
+        ax.axvline(pooled["Best single"], color=PAL[8], linestyle="--", linewidth=1.0, zorder=1)
+    _category_axis(ax, [label_of[s] for s in order], legend_rows=3.6)
+    lo = min(s.min() for s in samples)
+    hi = max(s.max() for s in samples)
+    ax.set_xlim(lo - 0.4, hi + 0.4)
+    ax.xaxis.set_major_locator(MultipleLocator(1))
+    ax.set_xlabel("AvgAcc per outer fold, grouped five-fold OOF (%)")
+    present = {kind_of[s] for s in order}
+    handles = [_box_handle(c, h, k) for k, (c, h) in kinds.items() if k in present]
+    if "Best single" not in order:
+        handles.append(Line2D([], [], color=PAL[8], linestyle="--", label="Best fixed candidate"))
+    handles += [MEDIAN_HANDLE,
+                Line2D([], [], marker="D", ls="none", markerfacecolor="0.1", markeredgecolor="white",
+                       markersize=4, label="Pooled OOF"),
+                Line2D([], [], marker="o", ls="none", markerfacecolor="white", markeredgecolor="0.15",
+                       markersize=3.5, label="Individual fold")]
+    _legend(ax, handles, "lower center", ncol=2, columnspacing=1.0)
     return _save(fig, "f05_oof_architecture_comparison", out, formats, dpi, show)
 
 
 def fig06_probe_stability(out, formats, dpi, show):
-    """Number of outer folds in which each probe is retained by Lite-12."""
-    t = pd.read_csv(DATA / "probe_selection_frequency.csv")
-    # The original experiment uses five outer folds if not recorded in the CSV.
-    if "n_outer_folds" not in t:
-        t["n_outer_folds"] = 5
-    if t.n_outer_folds.nunique() != 1:
-        raise ValueError("Probe frequencies must share the same number of outer folds")
-    n = int(t.n_outer_folds.iloc[0])
-    counts = t.selection_frequency * n
-    if n <= 0 or not t.selection_frequency.between(0, 1).all() or not np.allclose(counts, counts.round(), atol=0.025):
-        raise ValueError("Probe frequencies are inconsistent with the outer-fold count")
-    t["folds"] = counts.round().astype(int)
-    t["kind"] = np.where(t.probe.isin(NOUL_PROBES), "Noul", "Score")
-    t = t.sort_values(["folds", "kind", "probe"], ascending=[False, True, True]).reset_index(drop=True)
-    fig, ax = _axes(max(2.8, 0.16 * len(t) + 0.65))
-    for kind, color, hatch in [("Noul", PAL[0], ""), ("Score", PAL[2], "//")]:
-        subset = t[t.kind == kind]
-        ax.barh(subset.index, subset.folds, height=0.7, color=color,
-                edgecolor="0.25", hatch=hatch, linewidth=0.6, label=f"{kind} probe")
-    _category_axis(ax, [PROBE_LABEL.get(p, p) for p in t.probe])
-    ax.set_xlim(0, n + 0.10)
-    ax.set_xticks(range(n + 1))
-    ax.set_xlabel(f"Outer folds selected (out of {n})")
-    _legend_above(ax, ncol=2)
+    """Nested Lite-12 selection: which probes each outer fold keeps."""
+    sel = pd.read_csv(DATA / "probe_selection_by_fold.csv")
+    sel["selected"] = sel.selected.astype(str).str.lower().isin(["true", "1"])
+    folds = sorted(sel.outer_fold.unique())
+    stats = (sel.groupby("probe").agg(count=("selected", "sum"), rank=("rank", "mean"))
+             .sort_values(["count", "rank"], ascending=[False, True]))
+    probes = list(stats.index)
+    style = {"Noul": (PAL[0], "o"), "Score": (PAL[1], "s")}
+    fig, ax = _axes(3.35)
+    for i, p in enumerate(probes):
+        kind = "Noul" if p in NOUL_PROBES else "Score"
+        color, marker = style[kind]
+        for j, f in enumerate(folds):
+            chosen = bool(sel.loc[(sel.probe == p) & (sel.outer_fold == f), "selected"].iloc[0])
+            if chosen:
+                ax.scatter(j, i, marker=marker, s=42, color=color, edgecolor="0.1", linewidth=0.5, zorder=3)
+            else:
+                ax.scatter(j, i, marker=marker, s=42, facecolor="white", edgecolor="0.7", linewidth=0.7, zorder=3)
+        ax.text(len(folds) - 0.35, i, f"{int(stats.loc[p, 'count'])}/{len(folds)}", va="center", ha="left",
+                fontsize=7)
+    _category_axis(ax, [PROBE_LABEL.get(p, p) for p in probes])
+    ax.set_xticks(range(len(folds)), labels=[str(int(f) + 1) for f in folds])
+    ax.set_xlim(-0.6, len(folds) + 0.3)
+    ax.set_ylim(len(probes) + 2.3, -1.6)
+    ax.xaxis.grid(False)
+    ax.yaxis.grid(True, color="0.93")
+    ax.text(len(folds) - 0.35, -1.0, "Total", va="center", ha="left", fontsize=7, fontweight="bold")
+    ax.set_xlabel("Outer fold of the nested selection")
+    handles = [Line2D([], [], marker="o", ls="none", color=PAL[0], markeredgecolor="0.1", markersize=5.5,
+                      label="Noul probe, selected"),
+               Line2D([], [], marker="s", ls="none", color=PAL[1], markeredgecolor="0.1", markersize=5.5,
+                      label="Score probe, selected"),
+               Line2D([], [], marker="o", ls="none", markerfacecolor="white", markeredgecolor="0.7",
+                      markersize=5.5, label="Not selected")]
+    _legend(ax, handles, "lower center", ncol=2, columnspacing=1.0)
     return _save(fig, "f06_probe_stability_onecol", out, formats, dpi, show)
 
 
 def fig07_ood(out, formats, dpi, show):
     """Dataset-OOD and Domain-OOD AvgAcc per representation."""
     s = pd.read_csv(DATA / "ood_summary.csv")
-    labels = {"gte": "GTE-Qwen2", "full": "Full (88)",
-              "probability_mass": "ProbabilityMass (40)",
+    labels = {"gte": "GTE-Qwen2", "full": "Full (88)", "probability_mass": "ProbabilityMass (40)",
               "tfidf_ridge": "TF-IDF + Ridge", "task_family": "TaskFamily"}
     p = s.pivot(index="system", columns="protocol", values="AvgAcc").loc[list(labels)]
     ds, dm = p["dataset-ood"].to_numpy(), p["domain-ood"].to_numpy()
-    fig, ax = _axes(2.2)
+    fig, ax = _axes(2.3)
     for i, (a, b) in enumerate(zip(ds, dm, strict=True)):
-        ax.plot([a, b], [i, i], color="0.65", linewidth=0.8, zorder=2)
-    ax.scatter(ds, np.arange(len(p)), marker="o", color=PAL[0], s=24,
-               label="Dataset-OOD", zorder=3)
-    ax.scatter(dm, np.arange(len(p)), marker="s", color=PAL[2], s=24,
-               label="Domain-OOD", zorder=3)
+        ax.plot([a, b], [i, i], color="0.6", linewidth=0.9, linestyle=":", zorder=2)
+    ax.scatter(ds, range(len(p)), marker="o", s=30, color=PAL[0], edgecolor="0.1", linewidth=0.5, zorder=3)
+    ax.scatter(dm, range(len(p)), marker="s", s=28, color=PAL[2], edgecolor="0.1", linewidth=0.5, zorder=3)
     _category_axis(ax, [labels[k] for k in p.index])
-    ax.set_xlabel("AvgAcc (%)")
-    ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
-    _legend_above(ax, ncol=2)
+    ax.set_xlim(min(ds.min(), dm.min()) - 0.3, max(ds.max(), dm.max()) + 1.3)
+    ax.xaxis.set_major_locator(MultipleLocator(0.5))
+    ax.set_xlabel("AvgAcc on held-out data (%)")
+    handles = [Line2D([], [], marker="o", ls="none", color=PAL[0], markeredgecolor="0.1", markersize=5.5,
+                      label="Dataset-OOD (one dataset held out)"),
+               Line2D([], [], marker="s", ls="none", color=PAL[2], markeredgecolor="0.1", markersize=5.5,
+                      label="Domain-OOD (one domain held out)"),
+               Line2D([], [], color="0.6", linestyle=":", linewidth=0.9, label="Change between protocols")]
+    _legend(ax, handles, "lower right")
     return _save(fig, "f07_ood_generalization_onecol", out, formats, dpi, show)
 
 
@@ -344,56 +423,69 @@ def fig08_cost_tradeoff(out, formats, dpi, show):
     sm = t[(t.kind == "single_model") & ~random]
     gpt = t[(t.kind == "baseline_model") & ~random]
     rnd = t[random]
-    if (t.total_cost <= 0).any():
-        raise ValueError("All costs must be positive for the logarithmic axis")
-    fig, ax = _axes(2.65)
-    ax.plot(r.total_cost, r.AvgAcc, marker="o", markersize=3, linewidth=1.2,
-            color=PAL[0], label=r"SeLMRoute (different $\lambda$ values)", zorder=3)
-    ax.scatter(sm.total_cost, sm.AvgAcc, marker="^", s=22, color=PAL[1],
-               label="Single models", zorder=2)
-    ax.scatter(gpt.total_cost, gpt.AvgAcc, marker="D", s=24, color=PAL[2],
-               label="GPT-5", zorder=3)
-    ax.scatter(rnd.total_cost, rnd.AvgAcc, marker="x", s=24, color="0.35",
-               label="Random routing", zorder=3)
+    fig, ax = _axes(2.75)
+    ax.plot(r.total_cost, r.AvgAcc, color=PAL[0], linewidth=1.3, marker="o", markersize=3, zorder=3)
+    ax.scatter(sm.total_cost, sm.AvgAcc, marker="^", s=24, color=PAL[1], edgecolor="0.1", linewidth=0.4, zorder=2)
+    ax.scatter(gpt.total_cost, gpt.AvgAcc, marker="D", s=26, color=PAL[2], edgecolor="0.1", linewidth=0.4, zorder=4)
+    ax.scatter(rnd.total_cost, rnd.AvgAcc, marker="X", s=30, color="0.25", linewidth=0.4, zorder=4)
+    for lam, dx, dy in ((0.0, 4, 5), (0.2, -5, 5), (1.0, -5, 0)):
+        row = r[np.isclose(r["lambda"], lam)]
+        if not row.empty:
+            ax.annotate(rf"$\lambda$={lam:g}", (row.total_cost.iloc[0], row.AvgAcc.iloc[0]), xytext=(dx, dy),
+                        textcoords="offset points", fontsize=6.5, ha="left" if dx > 0 else "right")
     ax.set_xscale("log")
-    ax.set_xlabel(r"Total cost on test partition (US dollars)")
+    ax.set_ylim(min(t.AvgAcc.min(), 44) - 2, r.AvgAcc.max() + 11)
+    ax.set_xlabel("Total cost of the test partition in US dollars (log scale)")
     ax.set_ylabel("AvgAcc (%)")
-    ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
-    _legend_above(ax, ncol=2, columnspacing=1.0)
+    handles = [Line2D([], [], color=PAL[0], marker="o", markersize=3, linewidth=1.3,
+                      label=r"SeLMRoute, $\lambda$ from 0 to 1"),
+               Line2D([], [], marker="^", ls="none", color=PAL[1], markeredgecolor="0.1", markersize=5,
+                      label="Single candidate models"),
+               Line2D([], [], marker="D", ls="none", color=PAL[2], markeredgecolor="0.1", markersize=5,
+                      label="GPT-5 (reference)"),
+               Line2D([], [], marker="X", ls="none", color="0.25", markersize=5.5, label="Random routing")]
+    _legend(ax, handles, "upper left", ncol=2, columnspacing=0.8)
     return _save(fig, "f08_cost_tradeoff_onecol", out, formats, dpi, show)
 
 
 def fig09_accuracy_latency(out, formats, dpi, show):
     """OOF AvgAcc versus mean semantic extraction latency per query."""
     t = pd.read_csv(DATA / "decision_models_oof.csv").set_index("system")
-    markers = {"JEV + SeLMRoute": "o", "Eos-0.8B + SeLMRoute": "^",
-               "Laya + SeLMRoute": "D", "Julia-1 + SeLMRoute": "v",
-               "JEV-Direct": "s"}
-    fig, ax = _axes(2.75)
-    for name, marker in markers.items():
+    marks = {"JEV + SeLMRoute": ("JEV (remote API)", "o", PAL[0]),
+             "Eos-0.8B + SeLMRoute": ("Eos-0.8B (local)", "^", PAL[4]),
+             "Laya + SeLMRoute": ("Laya (local)", "s", PAL[1]),
+             "Julia-1 + SeLMRoute": ("Julia-1 (local)", "v", PAL[5]),
+             "JEV-Direct": ("JEV-Direct (remote API)", "X", PAL[2])}
+    fig, ax = _axes(2.6)
+    handles = []
+    for name, (label, marker, color) in marks.items():
         row = t.loc[name]
         if pd.isna(row.latency_ms_mean):
             continue
-        ax.scatter(row.latency_ms_mean, row.AvgAcc, marker=marker, s=28,
-                   label=name, zorder=3)
+        ax.scatter(row.latency_ms_mean, row.AvgAcc, marker=marker, s=40, color=color, edgecolor="0.1",
+                   linewidth=0.5, zorder=3)
+        handles.append(Line2D([], [], marker=marker, ls="none", color=color, markeredgecolor="0.1",
+                              markersize=6, label=label))
+    ax.axhline(t.loc["Best single", "AvgAcc"], color=PAL[8], linestyle="--", linewidth=1.0, zorder=1)
+    handles.append(Line2D([], [], color=PAL[8], linestyle="--", label="Best fixed candidate"))
     ax.set_xlim(0, 700)
-    ax.set_ylim(68.5, 73.0)
-    ax.set_xlabel("Mean semantic extraction latency (ms/query)")
-    ax.set_ylabel("OOF AvgAcc (%)")
+    ax.set_ylim(68.5, 73.2)
     ax.xaxis.set_major_locator(MultipleLocator(100))
     ax.yaxis.set_major_locator(MultipleLocator(1))
-    _legend_above(ax, ncol=2, columnspacing=0.8, handletextpad=0.4)
+    ax.set_xlabel("Mean semantic extraction latency (ms per query)")
+    ax.set_ylabel("OOF AvgAcc (%)")
+    # _legend(ax, handles, "lower right")
+    y0, y1 = ax.get_ylim()
+    above_line = (t.loc["Best single", "AvgAcc"] + 0.15 - y0) / (y1 - y0)
+    _legend(ax, handles, "lower right", bbox_to_anchor=(1.0, above_line))
     return _save(fig, "f09_accuracy_latency_onecol", out, formats, dpi, show)
 
 
-FIGURES = [fig01_architecture, fig02_entropy_stratified,
-           fig03_representation_ablation, fig04_learner_ablation,
-           fig05_decision_models, fig06_probe_stability, fig07_ood,
-           fig08_cost_tradeoff, fig09_accuracy_latency]
+FIGURES = [fig01_architecture, fig02_entropy_stratified, fig03_representation_ablation, fig04_learner_ablation,
+           fig05_decision_models, fig06_probe_stability, fig07_ood, fig08_cost_tradeoff, fig09_accuracy_latency]
 
 
-def main(out: str | Path | None = "artifacts/paper_figures",
-         formats=("png",), dpi: int = 600,
+def main(out: str | Path | None = "artifacts/paper_figures", formats=("png",), dpi: int = 600,
          show: bool = False) -> list[Path]:
     """Draw all manuscript figures and return the paths of written files."""
     if out is not None:
